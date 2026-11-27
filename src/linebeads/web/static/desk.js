@@ -129,6 +129,13 @@ function showDetail() {
         }});
         card.append(plan);
     }
+    if (panel.resumption_rows?.length) {
+        const permits = node('details',undefined,'rejected');
+        permits.open = true;
+        permits.append(node('summary',`${panel.resumption_title} · ${panel.resumption_rows.length} 张凭证`));
+        showTables(permits,panel.resumption_rows);
+        card.append(permits);
+    }
     showTables(card,panel.records);
     if (panel.errors.length > 0) {
         const rejected = node('details',undefined,'rejected');

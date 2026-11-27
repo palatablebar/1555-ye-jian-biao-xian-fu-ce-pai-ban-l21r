@@ -16,6 +16,7 @@ AI/ML · 传统ML · 中型
 | M6 | 季节分组 | 差异定位和外推审查 | `src/linebeads/seasonal_mix/service.py` | `tests/test_seasonal_mix.py` |
 | M7 | 复测工位 | 硬规则与额度分配 | `src/linebeads/retrocheck_slots/service.py` | `tests/test_retrocheck_slots.py` |
 | M8 | 标线留证 | 单据及额度证据 | `src/linebeads/marking_evidence/service.py` | `tests/test_marking_evidence.py` |
+| M9 | 雨停复工 | 干面门槛、撤回与重跑幂等 | `src/linebeads/resumptions/service.py` | `tests/test_resumptions.py` |
 
 ## 深度登记
 
@@ -30,3 +31,8 @@ AI/ML · 传统ML · 中型
 | TRAP-44 | 校准样本不足 | 分派前转人工判读并保留原因 | `src/linebeads/night_accuracy/service.py` | `tests/test_night_accuracy.py::test_empty_calibration_requires_review` |
 | TRAP-53 | 单条推断与混批 | 复用冻结参数，各条估计完全一致 | `src/linebeads/bead_kernel/service.py` | `tests/test_bead_kernel.py::test_input_batch_invariance` |
 | TRAP-54 | 特征版本与模型不配对 | 拒绝继续推断并要求重拟合 | `src/linebeads/bead_kernel/service.py` | `tests/test_bead_kernel.py::test_mismatched_model_input_version_fails` |
+| TRAP-61 | 整区等齐拖慢逐段复工 | 逐段独立判定，本段与进场路各自干面且上界低于处置线才恢复候选 | `src/linebeads/resumptions/service.py` | `tests/test_resumptions.py::test_segment_decided_alone_not_blocked_by_whole_zone` |
+| TRAP-62 | 进场路湿滑却随段恢复 | 本段合格但进场路未转干即拒绝，原因码区分本段与进场路 | `src/linebeads/resumptions/service.py` | `tests/test_resumptions.py::test_wet_access_road_blocks_segment_even_when_segment_is_dry` |
+| TRAP-63 | 上界压线放行 | 衰减上界须严格低于处置线，等于也拒绝 | `src/linebeads/resumptions/service.py` | `tests/test_resumptions.py::test_upper_bound_at_disposal_line_is_rejected` |
+| TRAP-64 | 湿滑补报扩大撤回面 | 仅撤回经该进场路的许可并退工位，不经该路的许可保持有效 | `src/linebeads/resumptions/service.py` | `tests/test_resumptions.py::test_wet_report_only_withdraws_permits_via_that_road_and_returns_slot` |
+| TRAP-65 | 原批重跑重复扣工位或重复留查 | 冻结估计重算幂等，已签发不重复扣、已撤回不重复留查，原凭证留查 | `src/linebeads/resumptions/service.py` | `tests/test_resumptions.py::test_reopen_ledger_does_not_charge_slot_twice_and_is_idempotent` |

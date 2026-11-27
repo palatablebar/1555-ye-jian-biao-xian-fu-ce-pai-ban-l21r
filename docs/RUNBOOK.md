@@ -11,6 +11,8 @@
 
 导入 JSON 对象时 `records` 为 1–2500 条单据，`as_of` 为整数工日；默认第 96 日。额度接受 1–60，策略接受 `balanced` 或 `focus`。入站异常保留于第一环节。整批缺少成熟窗口时响应 422 并给出原因。
 
+雨停复工随同一接口可选提交：`resumptions` 为 `[{key, access_key}]`（雨停路段与必经进场路单号），`wet_reports` 为 `[{access_key}]`（出车前补报湿滑的进场路），`resumption_capacity` 为 1–60 的独立复工工位池（缺省取 `capacity`）。复工许可与留查凭证在「复测工位」环节的「雨停路段复工许可」表中查看，并出现在下载 JSON 的 `resumptions` 字段。复工池与主派单额度独立；湿滑补报仅撤回经该进场路的许可，原批重跑幂等、不重复扣工位。
+
 ```sh
 docker compose exec -T app python -m linebeads.entry evaluate --input sample_data/lane_samples_sample.json --capacity 9
 ```

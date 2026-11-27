@@ -46,18 +46,29 @@ def overview():
 def run_case():
     try:
         posted = request.get_json()
-        if not isinstance(posted, dict) or posted.keys() - {'capacity', 'strategy', 'records', 'as_of'}:
+        if not isinstance(posted, dict) or posted.keys() - {'capacity', 'strategy', 'records', 'as_of',
+                                                              'resumptions', 'wet_reports', 'resumption_capacity'}:
             raise ValueError('请求字段无效')
         mode = posted.get('strategy', 'balanced')
         capacity, strategy = validate_parameters(posted.get('capacity', 12), mode)
+        resumption_capacity = posted.get('resumption_capacity')
+        if resumption_capacity is not None:
+            if type(resumption_capacity) is not int or not 1 <= resumption_capacity <= 60:
+                raise ValueError('复工工位额度应是 1 到 60 的整数')
+        resumptions = posted.get('resumptions', ())
+        wet_reports = posted.get('wet_reports', ())
         if 'records' not in posted:
             if 'as_of' in posted:
                 raise ValueError('导入截止日需要同时提交 records')
+            if resumptions or wet_reports:
+                raise ValueError('复工申请需要同时提交 records')
             return jsonify(sample(capacity, strategy))
         as_of = posted.get('as_of', 96)
         if type(as_of) is not int or not 91 <= as_of <= 3650:
             raise ValueError('截止日须在第 91 日后')
-        return jsonify(execute(posted['records'], capacity, strategy, as_of=as_of))
+        return jsonify(execute(posted['records'], capacity, strategy, as_of=as_of,
+                               resumptions=resumptions, wet_reports=wet_reports,
+                               resumption_capacity=resumption_capacity))
     except (BadRequest, UnsupportedMediaType):
         return jsonify(code='INVALID_JSON', message='请提交 JSON 对象'), 400
     except ValueError as issue:

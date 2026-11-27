@@ -10,6 +10,7 @@ from .night_accuracy import service as calibration_service
 from .seasonal_mix import service as monitor_service
 from .retrocheck_slots import service as dispatch_service
 from .marking_evidence import service as audit_service
+from .resumptions import service as resumption_service
 from .surface_windows import contracts as window_contract
 
 PRESET = Path(__file__).resolve().parents[2] / 'sample_data' / 'lane_samples_sample.json'
@@ -81,13 +82,20 @@ def replay_metrics(report):
     return result
 
 
-def execute(documents, capacity=12, mode='balanced', *, as_of=96):
+def execute(documents, capacity=12, mode='balanced', *, as_of=96,
+            resumptions=(), wet_reports=(), resumption_capacity=None):
     if type(as_of) is not int or not 91 <= as_of <= 3650:
         raise ValueError('请输入 91 至 3650 之间的整数工日')
     if type(documents) not in (list,tuple):
         raise ValueError('提交对象应为行业单据序列')
     if not documents or len(documents)>2500:
         raise ValueError('单次提交限 1–2500 张单据')
+    requests = resumption_service.parse_resumption_payload(resumptions)
+    wet = resumption_service.parse_wet_payload(wet_reports)
+    if resumption_capacity is None:
+        resumption_capacity = capacity
+    if type(resumption_capacity) is not int or not 1 <= resumption_capacity <= 60:
+        raise ValueError('复工工位额度应是 1 到 60 的整数')
     intake = intake_service.load_samples(iter(documents),as_of)
     timeline=window_contract.WindowRule.standard(allow_censor=False)
     windows=cohort_service.build_windows(intake.entries,replace(timeline,as_of=as_of))
@@ -107,6 +115,12 @@ def execute(documents, capacity=12, mode='balanced', *, as_of=96):
     drift = monitor_service.scan_current(baseline,features.live,apply_stamp)
     checked_live=grader(scored)
     allocation = dispatch_service.plan_jobs(checked_live,drift.domain,capacity,mode)
+    # 雨停复工复用同一冻结估计、同一特征版本与独立校准区间；独立工位池，不占复测额度。
+    resumption_ledger = resumption_service.evaluate_requests(
+        requests, checked_live, resumption_capacity, feature_stamp=apply_stamp)
+    if wet:
+        resumption_ledger = resumption_service.apply_wet_reports(
+            resumption_ledger, wet, checked_live, feature_stamp=apply_stamp)
     closed = audit_service.close_batch(tuple(documents),intake,windows,allocation,apply_stamp,kernel.name,mode)
     performance = calibration_service.performance(evaluated)
     states = dict(closed.totals.states)
@@ -139,6 +153,12 @@ def execute(documents, capacity=12, mode='balanced', *, as_of=96):
     ]
     details[6]['operating_rows'] = operating_rows
     details[6]['operating_title'] = '标线干面对照单'
+    resume_summary, resume_rows = (), ()
+    if requests or wet:
+        resume_summary, resume_rows = resumption_service.resumption_evidence(resumption_ledger)
+        details[6]['resumption_summary'] = resume_summary
+        details[6]['resumption_rows'] = resume_rows
+        details[6]['resumption_title'] = '雨停路段复工许可'
     points = [{'label': row['key'], 'value': row['estimate'], 'state': row['state'], 'zone': row['zone'],
                'upper': row['interval'], 'cost': row['cost']} for row in sorted(row_list, key=lambda row: row['key'])]
     def estimate(vector):
@@ -156,6 +176,12 @@ def execute(documents, capacity=12, mode='balanced', *, as_of=96):
               'policy_hash': closed.policy_hash, 'feature_stamp': state.fingerprint,
               'model': kernel.name, 'run_id': closed.stamp, 'object_name': DISPLAY['object_name'],
               'unit': DISPLAY['unit'], 'sections': details, 'flow_counts': list(states.items()),
+              'resumptions': {'stamp': resumption_ledger.stamp, 'capacity': resumption_ledger.capacity,
+                              'used': resumption_ledger.used, 'balance': resumption_ledger.balance,
+                              'wet_access': sorted(resumption_ledger.wet_access),
+                              'retained_vouchers': len(resumption_ledger.history),
+                              'summary': resume_summary if (requests or wet) else [],
+                              'rows': resume_rows if (requests or wet) else []},
               'measures': {'retro_cd': ('当前反光系数', 'mcd'),
  'age_days': ('涂覆后天数', '天'),
  'wet_pct': ('潮湿面积', '%'),
